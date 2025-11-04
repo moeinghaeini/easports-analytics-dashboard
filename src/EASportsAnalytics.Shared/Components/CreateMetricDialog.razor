@@ -1,0 +1,51 @@
+@inject IDialogService DialogService
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Create New Metric</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_metric.Name" Label="Metric Name" Variant="Variant.Outlined" Class="mb-3" Required="true" />
+        <MudTextField @bind-Value="_metric.Description" Label="Description" Variant="Variant.Outlined" Lines="3" Class="mb-3" Required="true" />
+        <MudTextField @bind-Value="_metric.Formula" Label="Formula" Variant="Variant.Outlined" Class="mb-3" Required="true" 
+                      HelperText="Example: GoalsScored / MatchesPlayed" />
+        <MudSelect @bind-Value="_metric.Category" Label="Category" Variant="Variant.Outlined" Class="mb-3" Required="true">
+            <MudSelectItem Value="Offensive">Offensive</MudSelectItem>
+            <MudSelectItem Value="Defensive">Defensive</MudSelectItem>
+            <MudSelectItem Value="Performance">Performance</MudSelectItem>
+            <MudSelectItem Value="Other">Other</MudSelectItem>
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public EventCallback<MetricDefinition> OnSave { get; set; }
+
+    private MetricDefinition _metric = new();
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_metric.Name) || 
+            string.IsNullOrWhiteSpace(_metric.Description) || 
+            string.IsNullOrWhiteSpace(_metric.Formula) ||
+            string.IsNullOrWhiteSpace(_metric.Category))
+        {
+            return;
+        }
+
+        await OnSave.InvokeAsync(_metric);
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+}
+
+

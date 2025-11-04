@@ -1,0 +1,133 @@
+@page "/metrics"
+@inject IDataService DataService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Metrics - EA Sports Analytics</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Custom Metrics Builder</MudText>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="mb-4" OnClick="OpenCreateMetricDialog">
+    Create New Metric
+</MudButton>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudSelect Value="@_selectedCategory" ValueChanged="@OnCategoryChanged" Label="Filter by Category" Variant="Variant.Outlined" Clearable="true">
+            <MudSelectItem Value="Offensive">Offensive</MudSelectItem>
+            <MudSelectItem Value="Defensive">Defensive</MudSelectItem>
+            <MudSelectItem Value="Performance">Performance</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudSwitch Checked="@_showActiveOnly" CheckedChanged="@OnActiveOnlyChanged" Label="Show Active Only" />
+    </MudItem>
+</MudGrid>
+
+<MudCard Elevation="2" Class="mt-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6" Class="mb-3">Metric Definitions</MudText>
+        <MudTable Items="@_filteredMetrics" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Category</MudTh>
+                <MudTh>Description</MudTh>
+                <MudTh>Formula</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Created</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Name</MudTd>
+                <MudTd>
+                    <MudChip Color="@GetCategoryColor(context.Category)" Size="Size.Small">@context.Category</MudChip>
+                </MudTd>
+                <MudTd>@context.Description</MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.body2" Class="font-monospace">@context.Formula</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudChip Color="@(context.IsActive ? Color.Success : Color.Default)" Size="Size.Small">
+                        @(context.IsActive ? "Active" : "Inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd>@context.CreatedDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private List<MetricDefinition> _metrics = new();
+    private List<MetricDefinition> _filteredMetrics = new();
+    private string? _selectedCategory;
+    private bool _showActiveOnly = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMetrics();
+    }
+
+    private async Task LoadMetrics()
+    {
+        _metrics = await DataService.GetMetricsAsync();
+        ApplyFilters();
+    }
+
+    private void OnCategoryChanged(string? value)
+    {
+        _selectedCategory = value;
+        ApplyFilters();
+    }
+
+    private void OnActiveOnlyChanged(bool value)
+    {
+        _showActiveOnly = value;
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        _filteredMetrics = _metrics.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(_selectedCategory))
+            _filteredMetrics = _filteredMetrics.Where(m => m.Category == _selectedCategory);
+
+        if (_showActiveOnly)
+            _filteredMetrics = _filteredMetrics.Where(m => m.IsActive);
+
+        _filteredMetrics = _filteredMetrics.OrderByDescending(m => m.CreatedDate).ToList();
+    }
+
+    private async Task OpenCreateMetricDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            ["OnSave"] = new EventCallback<MetricDefinition>(this, async (MetricDefinition metric) =>
+            {
+                await DataService.CreateMetricAsync(metric);
+                await LoadMetrics();
+                Snackbar.Add("Metric created successfully", Severity.Success);
+            })
+        };
+
+        var dialog = await DialogService.ShowAsync<CreateMetricDialog>("Create New Metric", parameters);
+        var result = await dialog.Result;
+    }
+
+    private Color GetCategoryColor(string category)
+    {
+        return category switch
+        {
+            "Offensive" => Color.Error,
+            "Defensive" => Color.Primary,
+            "Performance" => Color.Info,
+            _ => Color.Default
+        };
+    }
+}
+

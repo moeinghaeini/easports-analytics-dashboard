@@ -1,0 +1,220 @@
+@page "/backtesting"
+@inject IDataService DataService
+@inject ISnackbar Snackbar
+
+<PageTitle>Backtesting - EA Sports Analytics</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Strategy Backtesting</MudText>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6" Class="mb-3">Run New Backtest</MudText>
+        <MudGrid>
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="_strategyName" Label="Strategy Name" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudDatePicker @bind-Date="_backtestStartDate" Label="Start Date" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudDatePicker @bind-Date="_backtestEndDate" Label="End Date" Variant="Variant.Outlined" />
+            </MudItem>
+        </MudGrid>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="RunBacktest" Disabled="@_isRunning">
+            @if (_isRunning)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <MudText Class="ms-2">Running...</MudText>
+            }
+            else
+            {
+                <MudText>Run Backtest</MudText>
+            }
+        </MudButton>
+    </MudCardContent>
+</MudCard>
+
+@if (_selectedBacktest != null)
+{
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6">Total Return</MudText>
+                    <MudText Typo="Typo.h4" Class="mt-2" Style="@GetReturnStyle(_selectedBacktest.TotalReturn)">
+                        @_selectedBacktest.TotalReturn.ToString("F2")%
+                    </MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6">Win Rate</MudText>
+                    <MudText Typo="Typo.h4" Class="mt-2">@_selectedBacktest.WinRate.ToString("F1")%</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6">Total Matches</MudText>
+                    <MudText Typo="Typo.h4" Class="mt-2">@_selectedBacktest.TotalMatches</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6">W/D/L</MudText>
+                    <MudText Typo="Typo.body1" Class="mt-2">
+                        @_selectedBacktest.Wins / @_selectedBacktest.Draws / @_selectedBacktest.Losses
+                    </MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mt-4">
+        <MudItem xs="12">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6" Class="mb-3">Cumulative Performance</MudText>
+                    <MudChart ChartType="ChartType.Line" Options="@_backtestChartOptions">
+                        <MudChartSeries Data="@_backtestChartData" Label="Cumulative Return (%)" />
+                    </MudChart>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+}
+
+<MudCard Elevation="2" Class="mt-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6" Class="mb-3">Backtest History</MudText>
+        <MudTable Items="@_backtestResults" Hover="true" Dense="true" OnRowClick="OnBacktestRowClick">
+            <HeaderContent>
+                <MudTh>Strategy Name</MudTh>
+                <MudTh>Start Date</MudTh>
+                <MudTh>End Date</MudTh>
+                <MudTh>Total Return</MudTh>
+                <MudTh>Win Rate</MudTh>
+                <MudTh>Matches</MudTh>
+                <MudTh>Created</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.StrategyName</MudTd>
+                <MudTd>@context.StartDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>@context.EndDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>
+                    <MudChip Color="@GetReturnColor(context.TotalReturn)" Size="Size.Small">
+                        @context.TotalReturn.ToString("F2")%
+                    </MudChip>
+                </MudTd>
+                <MudTd>@context.WinRate.ToString("F1")%</MudTd>
+                <MudTd>@context.TotalMatches</MudTd>
+                <MudTd>@context.CreatedDate.ToString("yyyy-MM-dd HH:mm")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private List<BacktestResult> _backtestResults = new();
+    private BacktestResult? _selectedBacktest;
+    private string _strategyName = string.Empty;
+    private DateTime? _backtestStartDate = DateTime.Now.AddMonths(-3);
+    private DateTime? _backtestEndDate = DateTime.Now;
+    private bool _isRunning = false;
+    private double[] _backtestChartData = Array.Empty<double>();
+    private ChartOptions _backtestChartOptions = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBacktestResults();
+    }
+
+    private async Task LoadBacktestResults()
+    {
+        _backtestResults = await DataService.GetBacktestResultsAsync();
+        _backtestResults = _backtestResults.OrderByDescending(r => r.CreatedDate).ToList();
+    }
+
+    private async Task RunBacktest()
+    {
+        if (string.IsNullOrWhiteSpace(_strategyName))
+        {
+            Snackbar.Add("Please enter a strategy name", Severity.Warning);
+            return;
+        }
+
+        if (!_backtestStartDate.HasValue || !_backtestEndDate.HasValue)
+        {
+            Snackbar.Add("Please select start and end dates", Severity.Warning);
+            return;
+        }
+
+        if (_backtestStartDate >= _backtestEndDate)
+        {
+            Snackbar.Add("Start date must be before end date", Severity.Warning);
+            return;
+        }
+
+        _isRunning = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await DataService.RunBacktestAsync(
+                _strategyName,
+                _backtestStartDate.Value,
+                _backtestEndDate.Value,
+                new Dictionary<string, object>());
+
+            _selectedBacktest = result;
+            _backtestChartData = result.Periods.Select(p => (double)p.CumulativeReturn).ToArray();
+            _backtestChartOptions = new ChartOptions
+            {
+                YAxisTicks = 10,
+                XAxisTicks = result.Periods.Count,
+                ChartPalette = new[] { Colors.Blue.Default }
+            };
+
+            await LoadBacktestResults();
+            Snackbar.Add("Backtest completed successfully", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error running backtest: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isRunning = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnBacktestRowClick(TableRowClickEventArgs<BacktestResult> args)
+    {
+        _selectedBacktest = args.Item;
+        _backtestChartData = _selectedBacktest.Periods.Select(p => (double)p.CumulativeReturn).ToArray();
+        _backtestChartOptions = new ChartOptions
+        {
+            YAxisTicks = 10,
+            XAxisTicks = _selectedBacktest.Periods.Count,
+            ChartPalette = new[] { Colors.Blue.Default }
+        };
+        StateHasChanged();
+    }
+
+    private Color GetReturnColor(decimal returnValue)
+    {
+        return returnValue >= 0 ? Color.Success : Color.Error;
+    }
+
+    private string GetReturnStyle(decimal returnValue)
+    {
+        return returnValue >= 0 ? "color: #4caf50;" : "color: #f44336;";
+    }
+}
+

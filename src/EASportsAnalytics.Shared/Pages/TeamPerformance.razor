@@ -1,0 +1,192 @@
+@page "/team-performance"
+@inject IDataService DataService
+
+<PageTitle>Team Performance - EA Sports Analytics</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Team Performance Analytics</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudSelect @bind-Value="_selectedTeam" Label="Select Team" Variant="Variant.Outlined">
+            @foreach (var team in _teams)
+            {
+                <MudSelectItem Value="@team">@team</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudDatePicker @bind-Date="_startDate" Label="Start Date" Variant="Variant.Outlined" />
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudDatePicker @bind-Date="_endDate" Label="End Date" Variant="Variant.Outlined" />
+    </MudItem>
+</MudGrid>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="LoadData">Apply Filters</MudButton>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Wins</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2" Style="color: #4caf50;">@_wins</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Draws</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2" Style="color: #ff9800;">@_draws</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Losses</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2" Style="color: #f44336;">@_losses</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Win Rate</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2">@_winRate.ToString("F1")%</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6" Class="mb-3">Performance Trends</MudText>
+                <MudChart ChartType="ChartType.Line" Options="@_chartOptions">
+                    @foreach (var series in _chartSeries)
+                    {
+                        <MudChartSeries Data="@series.Data" Label="@series.Label" />
+                    }
+                </MudChart>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudCard Elevation="2" Class="mt-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6" Class="mb-3">Match History</MudText>
+        <MudTable Items="@_filteredMatches" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Date</MudTh>
+                <MudTh>Opponent</MudTh>
+                <MudTh>Result</MudTh>
+                <MudTh>Score</MudTh>
+                <MudTh>Possession</MudTh>
+                <MudTh>Shots on Target</MudTh>
+                <MudTh>xG</MudTh>
+                <MudTh>xGA</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.MatchDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>@context.Opponent</MudTd>
+                <MudTd>
+                    <MudChip Color="@GetResultColor(context.Result)" Size="Size.Small">@context.Result</MudChip>
+                </MudTd>
+                <MudTd>@context.GoalsScored - @context.GoalsConceded</MudTd>
+                <MudTd>@context.Possession%</MudTd>
+                <MudTd>@context.ShotsOnTarget</MudTd>
+                <MudTd>@context.ExpectedGoals.ToString("F2")</MudTd>
+                <MudTd>@context.ExpectedGoalsAgainst.ToString("F2")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private List<TeamPerformance> _allMatches = new();
+    private List<TeamPerformance> _filteredMatches = new();
+    private List<string> _teams = new();
+    private string? _selectedTeam;
+    private DateTime? _startDate = DateTime.Now.AddMonths(-3);
+    private DateTime? _endDate = DateTime.Now;
+    private int _wins = 0;
+    private int _draws = 0;
+    private int _losses = 0;
+    private decimal _winRate = 0;
+    private List<ChartSeries> _chartSeries = new();
+    private ChartOptions _chartOptions = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allMatches = await DataService.GetTeamPerformanceAsync();
+        _teams = _allMatches.Select(m => m.TeamName).Distinct().OrderBy(t => t).ToList();
+        _selectedTeam = _teams.FirstOrDefault();
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        var filtered = _allMatches.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(_selectedTeam))
+            filtered = filtered.Where(m => m.TeamName == _selectedTeam);
+
+        if (_startDate.HasValue)
+            filtered = filtered.Where(m => m.MatchDate >= _startDate.Value);
+
+        if (_endDate.HasValue)
+            filtered = filtered.Where(m => m.MatchDate <= _endDate.Value);
+
+        _filteredMatches = filtered.OrderByDescending(m => m.MatchDate).ToList();
+
+        _wins = _filteredMatches.Count(m => m.Result == "Win");
+        _draws = _filteredMatches.Count(m => m.Result == "Draw");
+        _losses = _filteredMatches.Count(m => m.Result == "Loss");
+        var total = _wins + _draws + _losses;
+        _winRate = total > 0 ? (decimal)_wins / total * 100 : 0;
+
+        // Generate chart data
+        var matchesByDate = _filteredMatches.OrderBy(m => m.MatchDate).Take(20).ToList();
+        _chartSeries = new List<ChartSeries>
+        {
+            new ChartSeries
+            {
+                Name = "Goals Scored",
+                Data = matchesByDate.Select(m => (double)m.GoalsScored).ToArray()
+            },
+            new ChartSeries
+            {
+                Name = "Expected Goals",
+                Data = matchesByDate.Select(m => (double)m.ExpectedGoals).ToArray()
+            },
+            new ChartSeries
+            {
+                Name = "Possession",
+                Data = matchesByDate.Select(m => (double)m.Possession / 10).ToArray()
+            }
+        };
+
+        _chartOptions = new ChartOptions
+        {
+            YAxisTicks = 5,
+            XAxisTicks = 10,
+            ChartPalette = new[] { Colors.Blue.Default, Colors.Green.Default, Colors.Orange.Default }
+        };
+    }
+
+    private Color GetResultColor(string result)
+    {
+        return result switch
+        {
+            "Win" => Color.Success,
+            "Draw" => Color.Warning,
+            "Loss" => Color.Error,
+            _ => Color.Default
+        };
+    }
+}
+
+

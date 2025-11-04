@@ -1,0 +1,139 @@
+@page "/players"
+@inject IDataService DataService
+
+<PageTitle>Players - EA Sports Analytics</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Player Analytics</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudTextField Value="@_searchQuery" ValueChanged="@OnSearchChanged" Label="Search Players" Variant="Variant.Outlined" Immediate="true" />
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudSelect Value="@_selectedTeam" ValueChanged="@OnTeamChanged" Label="Filter by Team" Variant="Variant.Outlined" Clearable="true">
+            @foreach (var team in _teams)
+            {
+                <MudSelectItem Value="@team">@team</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudSelect Value="@_selectedPosition" ValueChanged="@OnPositionChanged" Label="Filter by Position" Variant="Variant.Outlined" Clearable="true">
+            <MudSelectItem Value="GK">GK</MudSelectItem>
+            <MudSelectItem Value="DEF">DEF</MudSelectItem>
+            <MudSelectItem Value="MID">MID</MudSelectItem>
+            <MudSelectItem Value="FWD">FWD</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+</MudGrid>
+
+<MudCard Elevation="2" Class="mt-4">
+    <MudCardContent>
+        <MudTable Items="@_filteredPlayers" Hover="true" Dense="false" SortMode="SortMode.Multiple">
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Player List</MudText>
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download">Export</MudButton>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh SortBy="@new Func<Player, string>(x => x.Team)">Team</MudTh>
+                <MudTh SortBy="@new Func<Player, string>(x => x.Position)">Position</MudTh>
+                <MudTh SortBy="@new Func<Player, int>(x => x.OverallRating)">Rating</MudTh>
+                <MudTh>Pace</MudTh>
+                <MudTh>Shooting</MudTh>
+                <MudTh>Passing</MudTh>
+                <MudTh>Dribbling</MudTh>
+                <MudTh>Defending</MudTh>
+                <MudTh>Physicality</MudTh>
+                <MudTh SortBy="@new Func<Player, decimal>(x => x.MarketValue)">Market Value</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Name</MudTd>
+                <MudTd>@context.Team</MudTd>
+                <MudTd>@context.Position</MudTd>
+                <MudTd>
+                    <MudProgressLinear Color="@GetRatingColor(context.OverallRating)" Value="@context.OverallRating" Class="mt-2" />
+                    <MudText Class="mt-n4">@context.OverallRating</MudText>
+                </MudTd>
+                <MudTd>@context.Pace</MudTd>
+                <MudTd>@context.Shooting</MudTd>
+                <MudTd>@context.Passing</MudTd>
+                <MudTd>@context.Dribbling</MudTd>
+                <MudTd>@context.Defending</MudTd>
+                <MudTd>@context.Physicality</MudTd>
+                <MudTd>€@((context.MarketValue / 1000000m).ToString("F1"))M</MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudDataGridPager T="Player" />
+            </PagerContent>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private List<Player> _players = new();
+    private List<Player> _filteredPlayers = new();
+    private string _searchQuery = string.Empty;
+    private string? _selectedTeam;
+    private string? _selectedPosition;
+    private List<string> _teams = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _players = await DataService.GetPlayersAsync();
+        _teams = _players.Select(p => p.Team).Distinct().OrderBy(t => t).ToList();
+        ApplyFilters();
+    }
+
+    private void OnSearchChanged(string value)
+    {
+        _searchQuery = value;
+        ApplyFilters();
+    }
+
+    private void OnTeamChanged(string? value)
+    {
+        _selectedTeam = value;
+        ApplyFilters();
+    }
+
+    private void OnPositionChanged(string? value)
+    {
+        _selectedPosition = value;
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        _filteredPlayers = _players.Where(FilterPlayers).ToList();
+        StateHasChanged();
+    }
+
+    private bool FilterPlayers(Player player)
+    {
+        if (!string.IsNullOrWhiteSpace(_searchQuery) && 
+            !player.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(_selectedTeam) && player.Team != _selectedTeam)
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(_selectedPosition) && player.Position != _selectedPosition)
+            return false;
+
+        return true;
+    }
+
+    private Color GetRatingColor(int rating)
+    {
+        return rating switch
+        {
+            >= 90 => Color.Success,
+            >= 80 => Color.Info,
+            >= 70 => Color.Warning,
+            _ => Color.Error
+        };
+    }
+}
+

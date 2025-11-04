@@ -1,0 +1,174 @@
+@page "/"
+@inject IDataService DataService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Dashboard - EA Sports Analytics</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Analytics Dashboard</MudText>
+
+<MudGrid>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Total Players</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2">@_playerCount</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Total Matches</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2">@_matchCount</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Active Metrics</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2">@_metricCount</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6">Backtests Run</MudText>
+                <MudText Typo="Typo.h4" Class="mt-2">@_backtestCount</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="6">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6" Class="mb-3">Top Players by Rating</MudText>
+                <MudTable Items="@_topPlayers" Hover="true" Dense="true">
+                    <HeaderContent>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Team</MudTh>
+                        <MudTh>Position</MudTh>
+                        <MudTh>Rating</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Name</MudTd>
+                        <MudTd>@context.Team</MudTd>
+                        <MudTd>@context.Position</MudTd>
+                        <MudTd>
+                            <MudChip Color="Color.Success" Size="Size.Small">@context.OverallRating</MudChip>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6" Class="mb-3">Recent Team Performance</MudText>
+                <MudTable Items="@_recentMatches" Hover="true" Dense="true">
+                    <HeaderContent>
+                        <MudTh>Team</MudTh>
+                        <MudTh>Opponent</MudTh>
+                        <MudTh>Result</MudTh>
+                        <MudTh>Score</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.TeamName</MudTd>
+                        <MudTd>@context.Opponent</MudTd>
+                        <MudTd>
+                            <MudChip Color="@GetResultColor(context.Result)" Size="Size.Small">@context.Result</MudChip>
+                        </MudTd>
+                        <MudTd>@context.GoalsScored - @context.GoalsConceded</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12">
+        <MudCard Elevation="2">
+            <MudCardContent>
+                <MudText Typo="Typo.h6" Class="mb-3">Performance Overview</MudText>
+                <MudChart ChartType="ChartType.Line" Options="@_chartOptions">
+                    @foreach (var series in _performanceData)
+                    {
+                        <MudChartSeries Data="@series.Data" Label="@series.Name" />
+                    }
+                </MudChart>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private int _playerCount = 0;
+    private int _matchCount = 0;
+    private int _metricCount = 0;
+    private int _backtestCount = 0;
+    private List<Player> _topPlayers = new();
+    private List<TeamPerformance> _recentMatches = new();
+    private List<ChartSeries> _performanceData = new();
+    private ChartOptions _chartOptions = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    private async Task LoadDashboardData()
+    {
+        var players = await DataService.GetPlayersAsync();
+        var matches = await DataService.GetTeamPerformanceAsync();
+        var metrics = await DataService.GetMetricsAsync();
+        var backtests = await DataService.GetBacktestResultsAsync();
+
+        _playerCount = players.Count;
+        _matchCount = matches.Count;
+        _metricCount = metrics.Count(m => m.IsActive);
+        _backtestCount = backtests.Count;
+
+        _topPlayers = players.OrderByDescending(p => p.OverallRating).Take(5).ToList();
+        _recentMatches = matches.OrderByDescending(m => m.MatchDate).Take(5).ToList();
+
+        // Generate chart data
+        var recentMatches = matches.OrderByDescending(m => m.MatchDate).Take(10).Reverse().ToList();
+        _performanceData = new List<ChartSeries>
+        {
+            new ChartSeries
+            {
+                Name = "Goals Scored",
+                Data = recentMatches.Select(m => (double)m.GoalsScored).ToArray()
+            },
+            new ChartSeries
+            {
+                Name = "Goals Conceded",
+                Data = recentMatches.Select(m => (double)m.GoalsConceded).ToArray()
+            }
+        };
+
+        _chartOptions = new ChartOptions
+        {
+            YAxisTicks = 5,
+            XAxisTicks = 10,
+            ChartPalette = new[] { Colors.Blue.Default, Colors.Red.Default }
+        };
+    }
+
+    private Color GetResultColor(string result)
+    {
+        return result switch
+        {
+            "Win" => Color.Success,
+            "Draw" => Color.Warning,
+            "Loss" => Color.Error,
+            _ => Color.Default
+        };
+    }
+}
+
